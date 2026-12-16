@@ -2,6 +2,7 @@ package com.fourdresults.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,11 +13,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -29,6 +36,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -53,12 +61,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fourdresults.app.model.FourDDrawResult
+import com.fourdresults.app.model.PrizeMatch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     var showInfoDialog by remember { mutableStateOf(false) }
+    var showCalculatorDialog by remember { mutableStateOf(false) }
+
+    val queryMatches = remember(state.searchQuery, state.currentDraws) {
+        if (state.searchQuery.length == 4) state.findMatches(listOf(state.searchQuery)) else emptyList()
+    }
+    val savedMatches = remember(state.savedNumbers, state.currentDraws) {
+        state.findMatches(state.savedNumbers)
+    }
 
     Scaffold(
         topBar = {
@@ -74,6 +91,9 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showCalculatorDialog = true }) {
+                        Icon(Icons.Outlined.Calculate, contentDescription = "Payout Calculator")
+                    }
                     IconButton(onClick = { viewModel.refresh() }) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Refresh")
                     }
@@ -96,12 +116,101 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("Check 4D number (e.g. 4829)") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (state.searchQuery.length == 4 && !state.savedNumbers.contains(state.searchQuery)) {
+                        IconButton(onClick = { viewModel.saveCurrentSearchNumber() }) {
+                            Icon(Icons.Outlined.Add, contentDescription = "Save number")
+                        }
+                    } else if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(12.dp)
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            if (state.savedNumbers.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Saved:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    state.savedNumbers.forEach { num ->
+                        val hasWin = savedMatches.any { it.number == num }
+                        InputChip(
+                            selected = state.searchQuery == num,
+                            onClick = { viewModel.updateSearchQuery(num) },
+                            label = {
+                                Text(
+                                    if (hasWin) "$num ★" else num,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = if (hasWin) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = "Remove $num",
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clickable { viewModel.removeSavedNumber(num) }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            if (state.searchQuery.length == 4) {
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMatchBanner(
+                    title = "Matches for ${state.searchQuery} across all operators:",
+                    matches = queryMatches,
+                    onSelectOperator = { viewModel.selectOperator(it) }
+                )
+            } else if (savedMatches.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                QuickMatchBanner(
+                    title = "Saved numbers matched in this draw:",
+                    matches = savedMatches,
+                    onSelectOperator = { viewModel.selectOperator(it) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (state.dateGroups.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { viewModel.previousDate() },
+                        enabled = state.selectedDateIndex < state.dateGroups.lastIndex
+                    ) {
+                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "Previous Draw")
+                    }
+                    Text(
+                        text = state.activeDateGroup?.dateLabel ?: "",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    IconButton(
+                        onClick = { viewModel.nextDate() },
+                        enabled = state.selectedDateIndex > 0
+                    ) {
+                        Icon(Icons.Outlined.ChevronRight, contentDescription = "Next Draw")
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -109,7 +218,7 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                state.results.forEach { draw ->
+                state.currentDraws.forEach { draw ->
                     val opColor = Color(draw.operator.accentHex)
                     FilterChip(
                         selected = draw.operator == state.selectedOperator,
@@ -123,7 +232,7 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             when {
                 state.isLoading -> {
@@ -137,18 +246,23 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
                     }
                 }
                 else -> {
-                    val activeDraw = state.results.firstOrNull { it.operator == state.selectedOperator }
-                        ?: state.results.firstOrNull()
+                    val activeDraw = state.currentDraws.firstOrNull { it.operator == state.selectedOperator }
+                        ?: state.currentDraws.firstOrNull()
 
                     if (activeDraw != null) {
                         DrawResultContent(
                             draw = activeDraw,
-                            highlightQuery = state.searchQuery
+                            highlightQuery = state.searchQuery,
+                            savedNumbers = state.savedNumbers
                         )
                     }
                 }
             }
         }
+    }
+
+    if (showCalculatorDialog) {
+        PayoutCalculatorDialog(onDismiss = { showCalculatorDialog = false })
     }
 
     if (showInfoDialog) {
@@ -172,11 +286,120 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
 }
 
 @Composable
+private fun QuickMatchBanner(
+    title: String,
+    matches: List<PrizeMatch>,
+    onSelectOperator: (com.fourdresults.app.model.FourDOperator) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (matches.isNotEmpty()) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
+            if (matches.isEmpty()) {
+                Text("No matches found across all 7 operators.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                matches.forEach { match ->
+                    Text(
+                        text = "• ${match.number} — ${match.operator.displayName} (${match.prizeTier})",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectOperator(match.operator) }
+                            .padding(vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PayoutCalculatorDialog(onDismiss: () -> Unit) {
+    var stakeText by remember { mutableStateOf("1") }
+    var isBig by remember { mutableStateOf(true) }
+    val stake = stakeText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("4D Payout Calculator") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = stakeText,
+                    onValueChange = { stakeText = it.filter { ch -> ch.isDigit() }.take(4) },
+                    label = { Text("Amount (RM)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = isBig,
+                        onClick = { isBig = true },
+                        label = { Text("Big") }
+                    )
+                    FilterChip(
+                        selected = !isBig,
+                        onClick = { isBig = false },
+                        label = { Text("Small") }
+                    )
+                }
+                val rows = if (isBig) {
+                    listOf(
+                        "1st Prize" to 2500 * stake,
+                        "2nd Prize" to 1000 * stake,
+                        "3rd Prize" to 500 * stake,
+                        "Special" to 180 * stake,
+                        "Consolation" to 60 * stake
+                    )
+                } else {
+                    listOf(
+                        "1st Prize" to 3500 * stake,
+                        "2nd Prize" to 2000 * stake,
+                        "3rd Prize" to 1000 * stake
+                    )
+                }
+                rows.forEach { (tier, amount) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(tier, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "RM %,d".format(amount),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+@Composable
 private fun DrawResultContent(
     draw: FourDDrawResult,
-    highlightQuery: String
+    highlightQuery: String,
+    savedNumbers: List<String>
 ) {
     val accent = Color(draw.operator.accentHex)
+
+    fun isHighlighted(number: String): Boolean {
+        val queryMatch = highlightQuery.isNotEmpty() && number.contains(highlightQuery)
+        val savedMatch = savedNumbers.contains(number)
+        return queryMatch || savedMatch
+    }
 
     Column(
         modifier = Modifier
@@ -217,13 +440,13 @@ private fun DrawResultContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TopPrizeCard("1ST PRIZE", draw.firstPrize, highlightQuery, accent, Modifier.weight(1f))
-            TopPrizeCard("2ND PRIZE", draw.secondPrize, highlightQuery, accent, Modifier.weight(1f))
-            TopPrizeCard("3RD PRIZE", draw.thirdPrize, highlightQuery, accent, Modifier.weight(1f))
+            TopPrizeCard("1ST PRIZE", draw.firstPrize, isHighlighted(draw.firstPrize), accent, Modifier.weight(1f))
+            TopPrizeCard("2ND PRIZE", draw.secondPrize, isHighlighted(draw.secondPrize), accent, Modifier.weight(1f))
+            TopPrizeCard("3RD PRIZE", draw.thirdPrize, isHighlighted(draw.thirdPrize), accent, Modifier.weight(1f))
         }
 
-        PrizeGridCard("SPECIAL PRIZES", draw.specialPrizes, highlightQuery, accent)
-        PrizeGridCard("CONSOLATION PRIZES", draw.consolationPrizes, highlightQuery, accent)
+        PrizeGridCard("SPECIAL PRIZES", draw.specialPrizes, ::isHighlighted, accent)
+        PrizeGridCard("CONSOLATION PRIZES", draw.consolationPrizes, ::isHighlighted, accent)
 
         Spacer(modifier = Modifier.height(16.dp))
     }
@@ -233,11 +456,10 @@ private fun DrawResultContent(
 private fun TopPrizeCard(
     label: String,
     number: String,
-    highlightQuery: String,
+    isMatch: Boolean,
     accentColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val isMatch = highlightQuery.isNotEmpty() && number.contains(highlightQuery)
     Card(
         modifier = modifier.then(
             if (isMatch) Modifier.border(2.dp, accentColor, RoundedCornerShape(12.dp))
@@ -275,7 +497,7 @@ private fun TopPrizeCard(
 private fun PrizeGridCard(
     title: String,
     numbers: List<String>,
-    highlightQuery: String,
+    isHighlighted: (String) -> Boolean,
     accentColor: Color
 ) {
     Card(
@@ -298,7 +520,7 @@ private fun PrizeGridCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     rowItems.forEach { num ->
-                        val isMatch = highlightQuery.isNotEmpty() && num.contains(highlightQuery)
+                        val isMatch = isHighlighted(num)
                         Box(
                             modifier = Modifier
                                 .weight(1f)

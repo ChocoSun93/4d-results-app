@@ -32,6 +32,17 @@ data class FourDDrawResult(
     val consolationPrizes: List<String>
 )
 
+data class DrawDateGroup(
+    val dateLabel: String,
+    val draws: List<FourDDrawResult>
+)
+
+data class PrizeMatch(
+    val operator: FourDOperator,
+    val number: String,
+    val prizeTier: String
+)
+
 data class FourDApiResponse(
     @SerializedName("draws") val draws: List<FourDDrawDto>
 )
