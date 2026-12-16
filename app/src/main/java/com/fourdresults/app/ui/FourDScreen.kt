@@ -26,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -109,10 +110,15 @@ fun FourDScreen(viewModel: FourDViewModel = viewModel()) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 state.results.forEach { draw ->
+                    val opColor = Color(draw.operator.accentHex)
                     FilterChip(
                         selected = draw.operator == state.selectedOperator,
                         onClick = { viewModel.selectOperator(draw.operator) },
-                        label = { Text(draw.operator.displayName) }
+                        label = { Text(draw.operator.displayName) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = opColor,
+                            selectedLabelColor = Color.White
+                        )
                     )
                 }
             }
@@ -170,6 +176,8 @@ private fun DrawResultContent(
     draw: FourDDrawResult,
     highlightQuery: String
 ) {
+    val accent = Color(draw.operator.accentHex)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -178,7 +186,7 @@ private fun DrawResultContent(
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.14f))
         ) {
             Row(
                 modifier = Modifier
@@ -191,14 +199,16 @@ private fun DrawResultContent(
                     Text(
                         draw.operator.displayName,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = accent
                     )
                     Text(draw.drawDate, style = MaterialTheme.typography.bodySmall)
                 }
                 Text(
                     "Draw ${draw.drawNo}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
+                    fontWeight = FontWeight.Bold,
+                    color = accent
                 )
             }
         }
@@ -207,13 +217,13 @@ private fun DrawResultContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TopPrizeCard("1ST PRIZE", draw.firstPrize, highlightQuery, Modifier.weight(1f))
-            TopPrizeCard("2ND PRIZE", draw.secondPrize, highlightQuery, Modifier.weight(1f))
-            TopPrizeCard("3RD PRIZE", draw.thirdPrize, highlightQuery, Modifier.weight(1f))
+            TopPrizeCard("1ST PRIZE", draw.firstPrize, highlightQuery, accent, Modifier.weight(1f))
+            TopPrizeCard("2ND PRIZE", draw.secondPrize, highlightQuery, accent, Modifier.weight(1f))
+            TopPrizeCard("3RD PRIZE", draw.thirdPrize, highlightQuery, accent, Modifier.weight(1f))
         }
 
-        PrizeGridCard("SPECIAL PRIZES", draw.specialPrizes, highlightQuery)
-        PrizeGridCard("CONSOLATION PRIZES", draw.consolationPrizes, highlightQuery)
+        PrizeGridCard("SPECIAL PRIZES", draw.specialPrizes, highlightQuery, accent)
+        PrizeGridCard("CONSOLATION PRIZES", draw.consolationPrizes, highlightQuery, accent)
 
         Spacer(modifier = Modifier.height(16.dp))
     }
@@ -224,16 +234,17 @@ private fun TopPrizeCard(
     label: String,
     number: String,
     highlightQuery: String,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
     val isMatch = highlightQuery.isNotEmpty() && number.contains(highlightQuery)
     Card(
         modifier = modifier.then(
-            if (isMatch) Modifier.border(2.dp, MaterialTheme.colorScheme.secondary, RoundedCornerShape(12.dp))
+            if (isMatch) Modifier.border(2.dp, accentColor, RoundedCornerShape(12.dp))
             else Modifier
         ),
         colors = CardDefaults.cardColors(
-            containerColor = if (isMatch) MaterialTheme.colorScheme.primaryContainer
+            containerColor = if (isMatch) accentColor.copy(alpha = 0.16f)
             else MaterialTheme.colorScheme.surface
         )
     ) {
@@ -243,7 +254,12 @@ private fun TopPrizeCard(
                 .padding(vertical = 14.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = number,
@@ -259,14 +275,20 @@ private fun TopPrizeCard(
 private fun PrizeGridCard(
     title: String,
     numbers: List<String>,
-    highlightQuery: String
+    highlightQuery: String,
+    accentColor: Color
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
             Spacer(modifier = Modifier.height(10.dp))
             numbers.chunked(5).forEach { rowItems ->
                 Row(
@@ -282,7 +304,7 @@ private fun PrizeGridCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
-                                    if (isMatch) MaterialTheme.colorScheme.secondary.copy(alpha = 0.25f)
+                                    if (isMatch) accentColor.copy(alpha = 0.25f)
                                     else Color.Transparent
                                 )
                                 .padding(vertical = 6.dp),
