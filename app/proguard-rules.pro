@@ -1,0 +1,3 @@
+-keep class com.fourdresults.app.model.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
